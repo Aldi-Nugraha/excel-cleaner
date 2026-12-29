@@ -1,219 +1,260 @@
-// ===== MODE GELAP / TERANG =====
-if (localStorage.getItem('temaExcelCleaner') === 'terang')
-  document.body.classList.add('terang');
+const $ = id => document.getElementById(id);
+let workbook = null, fileName = "", headers = [], rawRows = [], columns = [];
 
-function sesuaikanTombolTema(){
-  document.getElementById('tombolTema').textContent =
-    document.body.classList.contains('terang') ? '🌙 Mode Gelap' : '☀️ Mode Terang';
+function toast(msg, isError = false) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "show" + (isError ? " error" : "");
+  setTimeout(() => t.className = "", 3200);
 }
-sesuaikanTombolTema();
 
-document.getElementById('tombolTema').addEventListener('click', () => {
-  document.body.classList.toggle('terang');
-  localStorage.setItem('temaExcelCleaner',
-    document.body.classList.contains('terang') ? 'terang' : 'gelap');
-  sesuaikanTombolTema();
+/* ---------- Mode gelap ---------- */
+if (localStorage.getItem("ec-theme") === "dark") document.body.classList.add("dark");
+function syncThemeBtn() { $("themeBtn").textContent = document.body.classList.contains("dark") ? "☀️ Terang" : "🌙 Gelap"; }
+syncThemeBtn();
+$("themeBtn").onclick = () => {
+  document.body.classList.toggle("dark");
+  localStorage.setItem("ec-theme", document.body.classList.contains("dark") ? "dark" : "light");
+  syncThemeBtn();
+};
+
+/* ---------- Pilih file: klik + drag and drop ---------- */
+const dropZone = $("dropZone"), fileInput = $("fileInput");
+dropZone.onclick = () => fileInput.click();
+fileInput.onchange = () => fileInput.files[0] && handleFile(fileInput.files[0]);
+["dragenter", "dragover"].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.add("drag"); }));
+["dragleave", "drop"].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.remove("drag"); }));
+dropZone.addEventListener("drop", ev => {
+  const f = ev.dataTransfer.files[0];
+  if (f) handleFile(f);
 });
+// Cegah browser membuka file kalau user meleset nyeretnya
+["dragover", "drop"].forEach(e => window.addEventListener(e, ev => ev.preventDefault()));
 
-// ===== NOTIF TOAST =====
-let timerToast;
-function notif(pesan){
-  const toast = document.getElementById('toast');
-  toast.textContent = pesan;
-  toast.classList.add('muncul');
-  clearTimeout(timerToast);
-  timerToast = setTimeout(() => toast.classList.remove('muncul'), 3000);
-}
-
-// ===== DATA =====
-let dataBersih = [], urutan = [], aktif = [], namaBaru = [];
-let sortirKolom = -1, sortirArah = 'naik';
-
-function bersihinSel(v){
-  if (v instanceof Date) return v.toISOString().slice(0,10);
-  if (typeof v === 'string') return v.trim().replace(/\s+/g,' ');
-  return v ?? '';
-}
-
-function banding(a, b){
-  if (a === '' && b === '') return 0;
-  if (a === '') return 1;
-  if (b === '') return -1;
-  const angkaA = Number(a), angkaB = Number(b);
-  if (!isNaN(angkaA) && !isNaN(angkaB)) return angkaA - angkaB;
-  return String(a).localeCompare(String(b), 'id', {numeric:true});
-}
-
-function dataHasil(){
-  if (dataBersih.length === 0) return [];
-  let isi = dataBersih.slice(1);
-  if (sortirKolom !== -1)
-    isi = [...isi].sort((a,b) =>
-      banding(a[sortirKolom], b[sortirKolom]) * (sortirArah === 'naik' ? 1 : -1));
-  return [dataBersih[0], ...isi].map((r, barisKe) =>
-    urutan.filter(i => aktif[i]).map(i => barisKe === 0 ? namaBaru[i] : r[i]));
-}
-
-function tampilPreview(){
-  const hasil = dataHasil();
-  document.getElementById('preview').innerHTML =
-    '<table>' + hasil.slice(0,20).map((r,i) =>
-      '<tr>' + r.map(c => i===0 ? `<th>${c}</th>` : `<td>${c}</td>`).join('') + '</tr>'
-    ).join('') + '</table>';
-}
-
-function tampilKolom(){
-  const header = dataBersih[0] || [];
-  document.getElementById('aturKolom').innerHTML = `
-    <b>Sortir baris berdasarkan:</b><br>
-    <select onchange="sortirKolom=Number(this.value); simpanTemplate(); tampilPreview()">
-      <option value="-1" ${sortirKolom===-1 ? 'selected' : ''}>Gak disortir</option>
-      ${urutan.map(i => `<option value="${i}" ${sortirKolom===i ? 'selected' : ''}>${namaBaru[i] || header[i]}</option>`).join('')}
-    </select>
-    <select onchange="sortirArah=this.value; simpanTemplate(); tampilPreview()">
-      <option value="naik" ${sortirArah==='naik' ? 'selected' : ''}>A-Z / Kecil-Besar</option>
-      <option value="turun" ${sortirArah==='turun' ? 'selected' : ''}>Z-A / Besar-Kecil</option>
-    </select>
-    <br><b>Atur kolom, seret ☰ buat mindahin:</b>` +
-    urutan.map((kolom, posisi) => `
-      <div class="baris-kolom" data-kolom="${kolom}">
-        <span class="gagang" onpointerdown="mulaiSeret(event)">☰</span>
-        <label><input type="checkbox" ${aktif[kolom] ? 'checked' : ''}
-          onchange="aktif[${kolom}]=this.checked; simpanTemplate(); tampilPreview()"></label>
-        <input type="text" value="${namaBaru[kolom]}" placeholder="${header[kolom] || ''}"
-          onchange="namaBaru[${kolom}]=this.value.trim() || '${header[kolom] || ''}'; simpanTemplate(); tampilKolom(); tampilPreview()">
-        <button onclick="geser(${posisi},-1)">⬆</button>
-        <button onclick="geser(${posisi},1)">⬇</button>
-      </div>`).join('');
-}
-
-function geser(posisi, arah){
-  const tujuan = posisi + arah;
-  if (tujuan < 0 || tujuan >= urutan.length) return;
-  [urutan[posisi], urutan[tujuan]] = [urutan[tujuan], urutan[posisi]];
-  tampilKolom(); tampilPreview(); simpanTemplate();
-}
-
-// Drag and drop kolom: tahan gagang ☰, seret, lepas di posisi tujuan
-function mulaiSeret(e){
-  e.preventDefault();
-  const baris = e.currentTarget.closest('.baris-kolom');
-  baris.classList.add('lagi-diseret');
-
-  function gerak(ev){
-    const target = document.elementFromPoint(ev.clientX, ev.clientY)
-      ?.closest('.baris-kolom');
-    if (!target || target === baris) return;
-    const kotak = target.getBoundingClientRect();
-    const tengah = kotak.top + kotak.height / 2;
-    target.parentNode.insertBefore(baris, ev.clientY < tengah ? target : target.nextSibling);
+async function handleFile(file) {
+  if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+    toast("File-nya harus Excel (.xlsx, .xls) atau .csv ya", true);
+    return;
   }
-
-  function lepas(){
-    document.removeEventListener('pointermove', gerak);
-    document.removeEventListener('pointerup', lepas);
-    urutan = [...document.querySelectorAll('.baris-kolom')]
-      .map(el => Number(el.dataset.kolom));
-    tampilKolom(); tampilPreview(); simpanTemplate();
-    notif('↕ Urutan kolom diubah');
+  try {
+    const buf = await file.arrayBuffer();
+    workbook = XLSX.read(buf, { type: "array", cellDates: true });
+    fileName = file.name;
+    const sel = $("sheetSelect");
+    sel.innerHTML = workbook.SheetNames.map(n => `<option>${escapeHtml(n)}</option>`).join("");
+    $("sheetWrap").hidden = workbook.SheetNames.length < 2;
+    if (workbook.SheetNames.length > 1)
+      toast(`File ini punya ${workbook.SheetNames.length} sheet, pilih yang mau dibersihin di kiri ya`);
+    loadSheet(workbook.SheetNames[0], file.size);
+  } catch (err) {
+    console.error(err);
+    toast("File-nya gak bisa dibaca, mungkin rusak atau ke-password", true);
   }
+}
+$("sheetSelect").onchange = e => loadSheet(e.target.value);
 
-  document.addEventListener('pointermove', gerak);
-  document.addEventListener('pointerup', lepas);
+function loadSheet(name, size) {
+  const ws = workbook.Sheets[name];
+  const data = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true });
+  if (!data.length) { toast("Sheet ini kosong met", true); return; }
+  headers = data[0].map((h, i) => String(h).trim() || `Kolom ${i + 1}`);
+  rawRows = data.slice(1).map(r => headers.map((_, i) => r[i] ?? ""));
+  columns = headers.map((h, i) => ({ idx: i, name: h, hidden: false }));
+  applyTemplate();
+  const kb = size ? ` • ${(size / 1024).toFixed(1)} KB` : "";
+  $("fileInfo").hidden = false;
+  $("fileInfo").innerHTML = `📄 <strong>${escapeHtml(fileName)}</strong>${kb}<br>Sheet: ${escapeHtml(name)} • ${rawRows.length} baris • ${headers.length} kolom`;
+  ["cleanSection", "columnSection", "sortSection", "downloadSection"].forEach(id => $(id).hidden = false);
+  $("resetBtn").hidden = false;
+  renderColumns(); renderSortOptions(); render();
+  toast("File kebuka, tinggal atur terus download");
 }
 
-function simpanTemplate(){
-  const header = dataBersih[0] || [];
-  localStorage.setItem('templateExcelCleaner', JSON.stringify({
-    kolom: urutan.map(i => ({ nama: header[i], namaBaru: namaBaru[i], aktif: aktif[i] })),
-    sortir: { nama: sortirKolom === -1 ? null : header[sortirKolom], arah: sortirArah }
+$("resetBtn").onclick = () => location.reload();
+
+/* ---------- Contoh file ---------- */
+$("sampleBtn").onclick = () => {
+  const rows = [
+    [" nama ", "No HP", "Tanggal", "Nominal", "Kota"],
+    ["  Budi Santoso ", "081234567890", "12/01/2026", "Rp1.500.000", "Bandung"],
+    ["andi wijaya", "081298765432", "2026-01-03", "2,750,000", "Jakarta"],
+    ["", "", "", "", ""],
+    ["Citra Lestari", "081355501122", "5 Jan 2026", "750000,-", "Surabaya"],
+    ["  Budi Santoso ", "081234567890", "12/01/2026", "Rp1.500.000", "Bandung"],
+    ["Dewi Anggraini", "081377788899", "28-02-2026", "Rp3.250.500", "Bandung"]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Data Berantakan");
+  XLSX.writeFile(wb, "contoh-berantakan.xlsx");
+  toast("Contoh file kedownload, upload balik ke sini buat nyoba");
+};
+
+/* ---------- Atur kolom ---------- */
+function renderColumns() {
+  const ul = $("columnList");
+  ul.innerHTML = "";
+  columns.forEach((col, pos) => {
+    const li = document.createElement("li");
+    li.draggable = true;
+    li.className = col.hidden ? "hidden-col" : "";
+    li.innerHTML = `<span>⠿</span><span class="name" title="Klik buat ganti nama">${escapeHtml(col.name)}</span>
+      <button title="Geser naik">↑</button><button title="Geser turun">↓</button>
+      <button title="Sembunyiin/tampilin">${col.hidden ? "🙈" : "👁"}</button>`;
+    const [up, down, eye] = li.querySelectorAll("button");
+    up.onclick = () => moveColumn(pos, -1);
+    down.onclick = () => moveColumn(pos, 1);
+    eye.onclick = () => { col.hidden = !col.hidden; update(); };
+    li.querySelector(".name").onclick = () => {
+      const baru = prompt("Nama header baru:", col.name);
+      if (baru && baru.trim()) { col.name = baru.trim(); update(); }
+    };
+    li.ondragstart = () => { li.classList.add("dragging"); li.dataset.pos = pos; };
+    li.ondragend = () => li.classList.remove("dragging");
+    li.ondragover = ev => ev.preventDefault();
+    li.ondrop = ev => {
+      ev.preventDefault();
+      const from = +document.querySelector(".dragging").dataset.pos;
+      const [moved] = columns.splice(from, 1);
+      columns.splice(pos, 0, moved);
+      update();
+    };
+    ul.appendChild(li);
+  });
+}
+function moveColumn(pos, dir) {
+  const target = pos + dir;
+  if (target < 0 || target >= columns.length) return;
+  [columns[pos], columns[target]] = [columns[target], columns[pos]];
+  update();
+}
+function renderSortOptions() {
+  const sel = $("sortColumn"), current = sel.value;
+  sel.innerHTML = `<option value="">— gak usah disortir —</option>` +
+    columns.filter(c => !c.hidden).map(c => `<option value="${c.idx}">${escapeHtml(c.name)}</option>`).join("");
+  sel.value = current;
+}
+function update() { renderColumns(); renderSortOptions(); render(); saveTemplate(); }
+
+/* ---------- Cleaning ---------- */
+function cleanNumber(v) {
+  if (typeof v !== "string") return v;
+  const s = v.trim();
+  if (!/^(rp\.?\s*)?[\d.,]+(,-)?$/i.test(s) || !/\d/.test(s)) return v;
+  let n = s.replace(/rp\.?\s*/i, "").replace(/,-$/, "");
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(n)) n = n.replace(/\./g, "").replace(",", ".");       // 1.500.000
+  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(n)) n = n.replace(/,/g, "");                     // 1,500,000
+  else if (/^\d+,\d+$/.test(n)) n = n.replace(",", ".");                                       // 1500,50
+  const num = Number(n);
+  return isNaN(num) ? v : num;
+}
+const BULAN = { jan:0,feb:1,mar:2,apr:3,mei:4,may:4,jun:5,jul:6,agu:7,aug:7,sep:8,okt:9,oct:9,nov:10,des:11,dec:11 };
+function cleanDate(v) {
+  let d = null;
+  if (v instanceof Date && !isNaN(v)) d = v;
+  else if (typeof v === "string") {
+    const s = v.trim();
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) d = new Date(+m[1], +m[2] - 1, +m[3]);
+    else if (m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/)) d = new Date(+m[3], +m[2] - 1, +m[1]);
+    else if (m = s.match(/^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})/)) {
+      const b = BULAN[m[2].slice(0, 3).toLowerCase()];
+      if (b !== undefined) d = new Date(+m[3], b, +m[1]);
+    }
+  }
+  if (!d || isNaN(d)) return v;
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function process() {
+  let rows = rawRows.map(r => [...r]);
+  if ($("optTrim").checked)
+    rows = rows.map(r => r.map(v => typeof v === "string" ? v.trim().replace(/\s+/g, " ") : v));
+  if ($("optDate").checked) rows = rows.map(r => r.map(cleanDate));
+  if ($("optNumber").checked) rows = rows.map(r => r.map(cleanNumber));
+  if ($("optEmpty").checked)
+    rows = rows.filter(r => r.some(v => v !== "" && v !== null && v !== undefined));
+  if ($("optDupe").checked) {
+    const seen = new Set();
+    rows = rows.filter(r => {
+      const key = JSON.stringify(r);
+      if (seen.has(key)) return false;
+      seen.add(key); return true;
+    });
+  }
+  const sortIdx = $("sortColumn").value;
+  if (sortIdx !== "") {
+    const dir = $("sortDir").value === "desc" ? -1 : 1;
+    rows.sort((a, b) => {
+      const x = a[+sortIdx], y = b[+sortIdx];
+      if (typeof x === "number" && typeof y === "number") return (x - y) * dir;
+      return String(x).localeCompare(String(y), "id", { numeric: true }) * dir;
+    });
+  }
+  const visible = columns.filter(c => !c.hidden);
+  return {
+    head: visible.map(c => c.name),
+    body: rows.map(r => visible.map(c => r[c.idx])),
+    total: rows.length
+  };
+}
+
+/* ---------- Preview ---------- */
+function render() {
+  if (!headers.length) return;
+  const { head, body, total } = process();
+  $("emptyState").hidden = true;
+  $("tableWrap").hidden = false;
+  const shown = body.slice(0, 100);
+  $("previewNote").textContent = total > 100
+    ? `Preview 100 baris pertama dari ${total} baris. Download tetap semua baris.`
+    : `${total} baris hasil bersih.`;
+  $("previewTable").innerHTML =
+    `<tr>${head.map(h => `<th>${escapeHtml(h)}</th>`).join("")}</tr>` +
+    shown.map(r => `<tr>${r.map(v => `<td>${escapeHtml(formatCell(v))}</td>`).join("")}</tr>`).join("");
+  $("stats").textContent = `Dari ${rawRows.length} baris mentah jadi ${total} baris bersih, ${head.length} kolom.`;
+}
+function formatCell(v) {
+  if (v instanceof Date) return cleanDate(v);
+  return v ?? "";
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+["optTrim","optEmpty","optDupe","optDate","optNumber","sortColumn","sortDir"]
+  .forEach(id => $(id).addEventListener("change", () => { render(); saveTemplate(); }));
+
+/* ---------- Template tersimpan ---------- */
+function templateKey() { return "ec-template-" + headers.join("|").toLowerCase(); }
+function saveTemplate() {
+  if (!headers.length) return;
+  localStorage.setItem(templateKey(), JSON.stringify({
+    columns,
+    opts: ["optTrim","optEmpty","optDupe","optDate","optNumber"].map(id => $(id).checked),
+    sortColumn: $("sortColumn").value, sortDir: $("sortDir").value
   }));
 }
-
-function muatTemplate(){
-  const header = dataBersih[0] || [];
-  const simpenan = JSON.parse(localStorage.getItem('templateExcelCleaner') || 'null');
-  if (!simpenan) return false;
-  const daftarKolom = Array.isArray(simpenan) ? simpenan : simpenan.kolom;
-  if (!daftarKolom) return false;
-
-  const urutanBaru = [], aktifBaru = [], namaBaruHasil = [...header];
-  daftarKolom.forEach(t => {
-    const i = header.indexOf(t.nama);
-    if (i !== -1){
-      urutanBaru.push(i); aktifBaru[i] = t.aktif;
-      namaBaruHasil[i] = t.namaBaru || t.nama;
-    }
-  });
-  header.forEach((_, i) => {
-    if (!urutanBaru.includes(i)){ urutanBaru.push(i); aktifBaru[i] = true; }
-  });
-  if (urutanBaru.length === 0) return false;
-
-  urutan = urutanBaru; aktif = aktifBaru; namaBaru = namaBaruHasil;
-  if (!Array.isArray(simpenan) && simpenan.sortir){
-    sortirKolom = simpenan.sortir.nama ? header.indexOf(simpenan.sortir.nama) : -1;
-    sortirArah = simpenan.sortir.arah || 'naik';
-  }
-  return true;
+function applyTemplate() {
+  try {
+    const t = JSON.parse(localStorage.getItem(templateKey()));
+    if (!t) return;
+    if (t.columns?.length === columns.length) columns = t.columns;
+    ["optTrim","optEmpty","optDupe","optDate","optNumber"].forEach((id, i) => $(id).checked = t.opts[i]);
+    setTimeout(() => { $("sortColumn").value = t.sortColumn || ""; $("sortDir").value = t.sortDir || "asc"; render(); }, 0);
+    toast("Template lama kepake otomatis");
+  } catch {}
 }
 
-document.getElementById('resetTemplate').addEventListener('click', () => {
-  localStorage.removeItem('templateExcelCleaner');
-  if (dataBersih.length > 0){
-    const header = dataBersih[0] || [];
-    urutan = header.map((_, i) => i);
-    aktif = urutan.map(() => true);
-    namaBaru = [...header];
-    sortirKolom = -1; sortirArah = 'naik';
-    tampilKolom(); tampilPreview();
-  }
-  notif('🗑 Template dihapus dan tampilan direset');
-});
-
-document.getElementById('file').addEventListener('change', async e => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    const wb = XLSX.read(await file.arrayBuffer(), {cellDates:true});
-    const sheet = wb.Sheets[wb.SheetNames[0]];
-    let baris = XLSX.utils.sheet_to_json(sheet, {header:1, defval:''});
-
-    const awal = baris.length;
-    baris = baris.map(r => r.map(bersihinSel));
-    if (document.getElementById('kosong').checked)
-      baris = baris.filter(r => r.some(c => c !== ''));
-    if (document.getElementById('dobel').checked){
-      const terlihat = new Set();
-      baris = baris.filter(r => {
-        const kunci = JSON.stringify(r);
-        if (terlihat.has(kunci)) return false;
-        terlihat.add(kunci); return true;
-      });
-    }
-
-    dataBersih = baris;
-    urutan = (baris[0] || []).map((_, i) => i);
-    aktif = urutan.map(() => true);
-    namaBaru = [...(baris[0] || [])];
-    sortirKolom = -1; sortirArah = 'naik';
-
-    document.getElementById('info').textContent =
-      `Awal ${awal} baris, hasil ${baris.length} baris, dibuang ${awal - baris.length} baris.`;
-    if (muatTemplate())
-      document.getElementById('info').textContent += ' Template kesimpen kepake.';
-
-    document.getElementById('download').disabled = false;
-    tampilKolom(); tampilPreview();
-    notif('✅ File kebaca, tinggal atur kolomnya');
-  } catch {
-    notif('❌ File-nya gak kebaca, pastiin formatnya Excel/CSV ya');
-  }
-});
-
-document.getElementById('download').addEventListener('click', () => {
+/* ---------- Download ---------- */
+$("downloadBtn").onclick = () => {
+  const { head, body } = process();
+  if (!body.length) { toast("Gak ada data buat didownload", true); return; }
+  const ws = XLSX.utils.aoa_to_sheet([head, ...body]);
+  ws["!cols"] = head.map((h, i) => ({
+    wch: Math.min(40, Math.max(h.length, ...body.slice(0, 200).map(r => String(r[i] ?? "").length)) + 2)
+  }));
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dataHasil()), 'Rapi');
-  XLSX.writeFile(wb, 'hasil-rapi.xlsx');
-  notif('⬇ Hasil rapi lagi di-download');
-});
+  XLSX.utils.book_append_sheet(wb, ws, "Hasil Bersih");
+  XLSX.writeFile(wb, fileName.replace(/\.(xlsx|xls|csv)$/i, "") + "-bersih.xlsx");
+  toast("Kedownload, cek folder Downloads lu");
+};

@@ -2,37 +2,94 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Excel Cleaner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Excel Cleaner — Bersihin Excel Berantakan di Browser</title>
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧹</text></svg>">
 </head>
 <body>
 <header>
   <div>
     <h1>🧹 Excel Cleaner</h1>
-    <p>Upload Excel berantakan, download versi rapinya. File diproses di browser lu, gak dikirim ke mana-mana.</p>
+    <p>Bersihin Excel berantakan, atur kolom, sortir, download. Semua di browser.</p>
   </div>
-  <button id="tombolTema" class="sekunder">☀️ Mode Terang</button>
+  <button id="themeBtn" class="btn ghost">🌙 Gelap</button>
 </header>
 
-<main class="layout">
-  <div class="kiri">
-    <div class="kartu">
-      <input type="file" id="file" accept=".xlsx,.xls,.csv">
-      <label><input type="checkbox" id="dobel" checked> Buang data dobel</label>
-      <label><input type="checkbox" id="kosong" checked> Buang baris kosong</label>
-      <p id="info" class="info">Belum ada file.</p>
-      <button id="download" disabled>⬇ Download Hasil Rapi</button>
-      <button id="resetTemplate" class="merah">Hapus Template</button>
+<main>
+  <aside id="panel">
+    <section>
+      <h2>1. Pilih File</h2>
+      <div id="dropZone">
+        <p class="big">📂</p>
+        <p><strong>Seret file Excel ke sini</strong></p>
+        <p class="muted">atau klik buat pilih file (.xlsx, .xls, .csv)</p>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden>
+      </div>
+      <p class="privacy">🔒 File diproses di browser lu, gak diupload ke server mana pun.</p>
+      <div id="fileInfo" class="file-info" hidden></div>
+      <label id="sheetWrap" hidden>Sheet:
+        <select id="sheetSelect"></select>
+      </label>
+      <div class="row">
+        <button id="sampleBtn" class="btn ghost">⬇ Contoh file berantakan</button>
+        <button id="resetBtn" class="btn ghost" hidden>↺ Mulai ulang</button>
+      </div>
+    </section>
+
+    <section id="cleanSection" hidden>
+      <h2>2. Bersihin Data</h2>
+      <label><input type="checkbox" id="optTrim" checked> Hapus spasi berlebih</label>
+      <label><input type="checkbox" id="optEmpty" checked> Hapus baris kosong</label>
+      <label><input type="checkbox" id="optDupe" checked> Hapus data dobel</label>
+      <label><input type="checkbox" id="optDate" checked> Seragamkan tanggal (YYYY-MM-DD)</label>
+      <label><input type="checkbox" id="optNumber" checked> Benerin angka (Rp1.500.000 → 1500000)</label>
+    </section>
+
+    <section id="columnSection" hidden>
+      <h2>3. Atur Kolom</h2>
+      <p class="muted">Seret buat geser urutan. Klik 👁 buat sembunyiin, klik nama buat ganti header.</p>
+      <ul id="columnList"></ul>
+    </section>
+
+    <section id="sortSection" hidden>
+      <h2>4. Sortir Baris</h2>
+      <label>Urutkan berdasarkan:
+        <select id="sortColumn"><option value="">— gak usah disortir —</option></select>
+      </label>
+      <label>Arah:
+        <select id="sortDir">
+          <option value="asc">A-Z / kecil ke besar</option>
+          <option value="desc">Z-A / besar ke kecil</option>
+        </select>
+      </label>
+    </section>
+
+    <section id="downloadSection" hidden>
+      <h2>5. Download</h2>
+      <p id="stats" class="muted"></p>
+      <button id="downloadBtn" class="btn primary">⬇ Download Hasil (.xlsx)</button>
+      <p class="muted">Pengaturan lu kesimpen otomatis jadi template buat file dengan kolom yang sama.</p>
+    </section>
+  </aside>
+
+  <section id="previewWrap">
+    <div id="emptyState">
+      <p class="big">📊</p>
+      <p><strong>Belum ada file</strong></p>
+      <p class="muted">Upload file Excel, hasil bersihnya langsung keliatan di sini.<br>Gak punya file berantakan? Klik tombol contoh di kiri.</p>
     </div>
-
-    <div class="kartu" id="aturKolom">Upload file dulu, daftar kolomnya muncul di sini.</div>
-  </div>
-
-  <div class="kartu bungkus" id="preview">Preview bakal muncul di sini.</div>
+    <div id="tableWrap" hidden>
+      <p id="previewNote" class="muted"></p>
+      <div class="table-scroll"><table id="previewTable"></table></div>
+    </div>
+  </section>
 </main>
-
+<footer>
+  <p>Dibuat pake HTML, CSS, JavaScript • Data lu gak kemana-mana, semua diproses di browser</p>
+  <p><a href="https://github.com/Aldi-Nugraha" target="_blank">GitHub Urang</a></p>
+</footer>
 <div id="toast"></div>
 <script src="script.js"></script>
 </body>
