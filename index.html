@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excel Cleaner</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🧹 Excel Cleaner</h1>
+    <p>Upload Excel berantakan, download versi rapinya. File diproses di browser lu, gak dikirim ke mana-mana.</p>
+  </div>
+  <button id="tombolTema" class="sekunder">☀️ Mode Terang</button>
+</header>
+
+<main class="layout">
+  <div class="kiri">
+    <div class="kartu">
+      <input type="file" id="file" accept=".xlsx,.xls,.csv">
+      <label><input type="checkbox" id="dobel" checked> Buang data dobel</label>
+      <label><input type="checkbox" id="kosong" checked> Buang baris kosong</label>
+      <p id="info" class="info">Belum ada file.</p>
+      <button id="download" disabled>⬇ Download Hasil Rapi</button>
+      <button id="resetTemplate" class="merah">Hapus Template</button>
+    </div>
+
+    <div class="kartu" id="aturKolom">Upload file dulu, daftar kolomnya muncul di sini.</div>
+  </div>
+
+  <div class="kartu bungkus" id="preview">Preview bakal muncul di sini.</div>
+</main>
+
+<div id="toast"></div>
+<script src="script.js"></script>
+</body>
+</html>
